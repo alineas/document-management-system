@@ -11,10 +11,23 @@
 // usando multer com diskStorage. Não utilize provedores externos.
 
 const express = require('express');
-const documentRoutes = require('./routes/documentRoutes');
+const { MulterError } = require('multer');
+const { createDocumentModule } = require('./documentModule');
+const { AppError } = require('./errors/appErrors');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const { router: documentRoutes } = createDocumentModule();
+
+function createErrorPayload(code, message, details) {
+  return {
+    error: {
+      code,
+      message,
+      ...(details && details.length > 0 ? { details } : {})
+    }
+  };
+}
 
 app.use(express.json());
 app.use(documentRoutes);
@@ -23,6 +36,34 @@ app.use(documentRoutes);
 // /documents/:id/download) serão implementadas durante o Passo 2.
 app.get('/health', (req, res) => {
   res.json({ status: 'ok' });
+});
+
+app.use((error, req, res, next) => {
+  if (res.headersSent) {
+    return next(error);
+  }
+
+  if (error instanceof AppError) {
+    return res
+      .status(error.status)
+      .json(createErrorPayload(error.code, error.message, error.details));
+  }
+
+  if (error instanceof MulterError) {
+    if (error.code === 'LIMIT_FILE_SIZE') {
+      return res
+        .status(413)
+        .json(createErrorPayload('FILE_TOO_LARGE', 'Arquivo excede o limite permitido'));
+    }
+
+    return res
+      .status(400)
+      .json(createErrorPayload('UPLOAD_ERROR', 'Falha ao processar upload'));
+  }
+
+  return res
+    .status(500)
+    .json(createErrorPayload('INTERNAL_ERROR', 'Erro interno do servidor'));
 });
 
 if (require.main === module) {

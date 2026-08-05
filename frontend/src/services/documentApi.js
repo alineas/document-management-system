@@ -3,6 +3,10 @@ const API_PREFIX = '/api';
 async function parseErrorResponse(response) {
   try {
     const data = await response.json();
+    if (data?.error && typeof data.error.message === 'string') {
+      return data.error.message;
+    }
+
     if (data && typeof data.message === 'string') {
       return data.message;
     }
@@ -15,7 +19,7 @@ async function parseErrorResponse(response) {
 
 async function uploadDocument({ file, owner }) {
   const formData = new FormData();
-  formData.append('document', file);
+  formData.append('file', file);
 
   if (owner) {
     formData.append('owner', owner);

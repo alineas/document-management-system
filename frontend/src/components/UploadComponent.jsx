@@ -41,7 +41,7 @@ export default function UploadComponent({ onUpload, isUploading }) {
           required
         />
 
-        <label htmlFor="owner-input">Dono (opcional)</label>
+        <label htmlFor="owner-input">Dono</label>
         <input
           id="owner-input"
           type="text"
@@ -50,6 +50,7 @@ export default function UploadComponent({ onUpload, isUploading }) {
             setOwner(event.target.value);
           }}
           disabled={isUploading}
+          required
           placeholder="Ex.: maria"
         />
 

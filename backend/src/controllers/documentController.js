@@ -1,4 +1,17 @@
-const { DocumentNotFoundError } = require('../services/documentService');
+const { ValidationError } = require('../errors/appErrors');
+
+function toDocumentResponse(document) {
+  return {
+    id: document.id,
+    originalName: document.originalName,
+    storedName: document.storedName,
+    mimeType: document.mimeType,
+    size: document.size,
+    storagePath: document.storagePath,
+    uploadedAt: document.uploadedAt,
+    owner: document.owner
+  };
+}
 
 class DocumentController {
   constructor(documentService) {
@@ -9,52 +22,55 @@ class DocumentController {
     this.download = this.download.bind(this);
   }
 
-  upload(req, res) {
-    if (!req.file) {
-      return res.status(400).json({
-        message: 'Nenhum arquivo enviado. Use o campo "document" no formulário.'
-      });
-    }
-
-    const owner = req.body.owner || req.get('x-user-id');
-    const document = this.documentService.createDocument({
-      file: req.file,
-      owner
-    });
-
-    return res.status(201).json({
-      id: document.id,
-      originalName: document.originalName,
-      size: document.size,
-      uploadedAt: document.uploadedAt,
-      owner: document.owner
-    });
-  }
-
-  list(req, res) {
-    const documents = this.documentService.listDocuments();
-
-    const response = documents.map((document) => ({
-      id: document.id,
-      originalName: document.originalName,
-      size: document.size,
-      uploadedAt: document.uploadedAt,
-      owner: document.owner
-    }));
-
-    return res.status(200).json(response);
-  }
-
-  download(req, res) {
+  upload(req, res, next) {
     try {
-      const document = this.documentService.getDocumentForDownload(req.params.id);
-      return res.download(document.path, document.originalName);
-    } catch (error) {
-      if (error instanceof DocumentNotFoundError) {
-        return res.status(404).json({ message: error.message });
+      if (!req.file) {
+        throw new ValidationError('Campos inválidos', [
+          'file é obrigatório'
+        ]);
       }
 
-      return res.status(500).json({ message: 'Erro interno ao baixar documento.' });
+      const owner = (req.body.owner || req.get('x-user-id') || '').trim();
+
+      if (!owner) {
+        throw new ValidationError('Campos inválidos', [
+          'owner é obrigatório'
+        ]);
+      }
+
+      const document = this.documentService.createDocument({
+        file: req.file,
+        owner
+      });
+
+      return res.status(201).json(toDocumentResponse(document));
+    } catch (error) {
+      return next(error);
+    }
+  }
+
+  list(req, res, next) {
+    try {
+      const owner = typeof req.query.owner === 'string' ? req.query.owner.trim() : '';
+      const documents = this.documentService.listDocuments({ owner: owner || undefined });
+      const response = documents.map(toDocumentResponse);
+
+      return res.status(200).json(response);
+    } catch (error) {
+      return next(error);
+    }
+  }
+
+  download(req, res, next) {
+    try {
+      const document = this.documentService.getDocumentForDownload(req.params.id);
+      return res.download(document.filePath, document.originalName, (error) => {
+        if (error) {
+          next(error);
+        }
+      });
+    } catch (error) {
+      return next(error);
     }
   }
 }

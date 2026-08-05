@@ -1,36 +1,37 @@
-const { randomUUID } = require('crypto');
-
-class DocumentNotFoundError extends Error {
-  constructor(id) {
-    super(`Documento com id ${id} não encontrado`);
-    this.name = 'DocumentNotFoundError';
-  }
-}
+const { DocumentNotFoundError } = require('../errors/appErrors');
+const DocumentMetadataFactory = require('./documentMetadataFactory');
 
 class DocumentService {
-  constructor(documentRepository) {
+  constructor(documentRepository, { documentMetadataFactory } = {}) {
     this.documentRepository = documentRepository;
+    this.documentMetadataFactory = documentMetadataFactory || new DocumentMetadataFactory();
   }
 
   createDocument({ file, owner }) {
-    const document = {
-      id: randomUUID(),
-      originalName: file.originalname,
-      storedName: file.filename,
-      path: file.path,
-      size: file.size,
-      uploadedAt: new Date().toISOString(),
-      owner: owner || 'anonymous'
-    };
+    const document = this.documentMetadataFactory.createFromUpload({
+      file,
+      owner
+    });
 
     return this.documentRepository.save(document);
   }
 
-  listDocuments() {
+  listDocuments({ owner } = {}) {
+    const normalizedOwner = this.documentMetadataFactory.normalizeOwner(owner);
+
+    if (normalizedOwner) {
+      return this.documentRepository.findByOwner(normalizedOwner);
+    }
+
     return this.documentRepository.listAll();
   }
 
   getDocumentForDownload(documentId) {
+    const document = this._getDocumentByIdOrThrow(documentId);
+    return this._attachResolvedFilePath(document);
+  }
+
+  _getDocumentByIdOrThrow(documentId) {
     const document = this.documentRepository.findById(documentId);
 
     if (!document) {
@@ -39,9 +40,15 @@ class DocumentService {
 
     return document;
   }
+
+  _attachResolvedFilePath(document) {
+    return {
+      ...document,
+      filePath: this.documentRepository.resolveStoredFilePath(document.storedName)
+    };
+  }
 }
 
 module.exports = {
-  DocumentService,
-  DocumentNotFoundError
+  DocumentService
 };
