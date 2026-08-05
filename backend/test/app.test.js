@@ -230,6 +230,144 @@ test('lista documentos com filtro por owner', async () => {
   }
 });
 
+test('endpoint POST /upload cria documento e retorna 201', async () => {
+  const initialStorageFiles = await getStorageFileSet();
+  const { server, baseUrl } = await startTestServer();
+  const uniqueName = `upload-endpoint-${Date.now()}.txt`;
+
+  try {
+    const uploadFormData = new FormData();
+    uploadFormData.append('owner', 'endpoint-upload-user');
+    uploadFormData.append(
+      'file',
+      new Blob(['conteudo endpoint upload'], { type: 'text/plain' }),
+      uniqueName
+    );
+
+    const uploadResponse = await fetch(`${baseUrl}/upload`, {
+      method: 'POST',
+      body: uploadFormData
+    });
+
+    assert.strictEqual(uploadResponse.status, 201);
+    const uploadedDocument = await uploadResponse.json();
+    assert.ok(uploadedDocument.id);
+    assert.strictEqual(uploadedDocument.originalName, uniqueName);
+    assert.strictEqual(uploadedDocument.owner, 'endpoint-upload-user');
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close((error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+
+        resolve();
+      });
+    });
+
+    await removeNewStorageFiles(initialStorageFiles);
+  }
+});
+
+test('endpoint GET /documents lista documentos enviados', async () => {
+  const initialStorageFiles = await getStorageFileSet();
+  const { server, baseUrl } = await startTestServer();
+  const uniqueName = `list-endpoint-${Date.now()}.txt`;
+
+  try {
+    const uploadFormData = new FormData();
+    uploadFormData.append('owner', 'endpoint-list-user');
+    uploadFormData.append(
+      'file',
+      new Blob(['conteudo endpoint listagem'], { type: 'text/plain' }),
+      uniqueName
+    );
+
+    const uploadResponse = await fetch(`${baseUrl}/upload`, {
+      method: 'POST',
+      body: uploadFormData
+    });
+
+    assert.strictEqual(uploadResponse.status, 201);
+    const uploadedDocument = await uploadResponse.json();
+
+    const listResponse = await fetch(`${baseUrl}/documents`);
+    assert.strictEqual(listResponse.status, 200);
+
+    const documents = await listResponse.json();
+    assert.ok(Array.isArray(documents));
+
+    const found = documents.find((document) => document.id === uploadedDocument.id);
+    assert.ok(found);
+    assert.strictEqual(found.originalName, uniqueName);
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close((error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+
+        resolve();
+      });
+    });
+
+    await removeNewStorageFiles(initialStorageFiles);
+  }
+});
+
+test('endpoint GET /documents/:id/download baixa o arquivo correto', async () => {
+  const initialStorageFiles = await getStorageFileSet();
+  const { server, baseUrl } = await startTestServer();
+  const uniqueName = `download-endpoint-${Date.now()}.txt`;
+  const expectedContent = 'conteudo endpoint download';
+
+  try {
+    const uploadFormData = new FormData();
+    uploadFormData.append('owner', 'endpoint-download-user');
+    uploadFormData.append(
+      'file',
+      new Blob([expectedContent], { type: 'text/plain' }),
+      uniqueName
+    );
+
+    const uploadResponse = await fetch(`${baseUrl}/upload`, {
+      method: 'POST',
+      body: uploadFormData
+    });
+
+    assert.strictEqual(uploadResponse.status, 201);
+    const uploadedDocument = await uploadResponse.json();
+
+    const downloadResponse = await fetch(
+      `${baseUrl}/documents/${uploadedDocument.id}/download`
+    );
+
+    assert.strictEqual(downloadResponse.status, 200);
+    assert.match(
+      downloadResponse.headers.get('content-disposition') || '',
+      /attachment/i
+    );
+
+    const downloadedContent = await downloadResponse.text();
+    assert.strictEqual(downloadedContent, expectedContent);
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close((error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+
+        resolve();
+      });
+    });
+
+    await removeNewStorageFiles(initialStorageFiles);
+  }
+});
+
 test('retorna 404 ao baixar documento inexistente', async () => {
   const { server, baseUrl } = await startTestServer();
 
